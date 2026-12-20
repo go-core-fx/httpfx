@@ -8,10 +8,14 @@ import (
 )
 
 // buildTLSConfig builds a [*tls.Config] with a root CA pool from the provided
-// [TLSConfig]. It returns (nil, nil) when no root CA source is configured so
-// that the zero-value [Config] keeps the default TLS behavior.
+// [TLSConfig]. It returns (nil, nil) when no root CA source is configured and
+// system roots are kept, so the zero-value [Config] keeps the default TLS
+// behavior. Replacing system roots without a CA source is invalid.
 func buildTLSConfig(tlsCfg TLSConfig) (*tls.Config, error) {
 	if tlsCfg.RootCAFile == "" && tlsCfg.RootCAPEM == "" {
+		if tlsCfg.RootCAReplaceSystem {
+			return nil, fmt.Errorf("%w: root CA replacement requires a CA source", ErrInvalidConfig)
+		}
 		return nil, nil //nolint:nilnil // zero-value config must keep default TLS behavior
 	}
 

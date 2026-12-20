@@ -144,6 +144,11 @@ func TestNewClientInvalidConfigReturnsError(t *testing.T) {
 			opts:       []httpfx.Option{httpfx.WithRootCAPEM(garbagePEM)},
 			wantErr:    httpfx.ErrEmptyCertPEM,
 		},
+		{
+			name:    "replace_system_without_ca_source_via_option",
+			opts:    []httpfx.Option{httpfx.WithRootCAReplaceSystem(true)},
+			wantErr: httpfx.ErrInvalidConfig,
+		},
 	}
 
 	for _, tt := range tests {
