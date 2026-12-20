@@ -178,6 +178,57 @@ func TestBuildTLSConfigZeroValueReturnsNil(t *testing.T) {
 	}
 }
 
+func TestBuildTLSConfigRejectsReplaceWithoutCASource(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		tlsCfg  httpfx.TLSConfig
+		wantErr error
+	}{
+		{
+			name:    "replace_true_without_ca_source_is_rejected",
+			tlsCfg:  httpfx.TLSConfig{RootCAReplaceSystem: true},
+			wantErr: httpfx.ErrInvalidConfig,
+		},
+		{
+			name:   "replace_false_without_ca_source_keeps_default_tls",
+			tlsCfg: httpfx.TLSConfig{},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			cfg, err := httpfx.BuildTLSConfigForTest(tt.tlsCfg)
+
+			if tt.wantErr != nil {
+				if cfg != nil {
+					t.Errorf("cfg = %v, want nil on error", cfg)
+				}
+				if err == nil {
+					t.Fatalf("BuildTLSConfigForTest() error = nil, want wrapped %v", tt.wantErr)
+				}
+				if !errors.Is(err, tt.wantErr) {
+					t.Errorf("error = %v, want wrapped %v", err, tt.wantErr)
+				}
+				if strings.Contains(err.Error(), sensitivePayloadMarker) {
+					t.Error("error message leaks raw PEM payload contents")
+				}
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("BuildTLSConfigForTest() error = %v, want nil", err)
+			}
+			if cfg != nil {
+				t.Errorf("cfg = %v, want nil (default TLS behavior)", cfg)
+			}
+		})
+	}
+}
+
 func TestBuildTLSConfigTrustsRootCAFile(t *testing.T) {
 	t.Parallel()
 
