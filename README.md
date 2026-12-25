@@ -107,17 +107,18 @@ The module provides both a default `*http.Client` and a `Factory` for creating a
 
 ### Configuration Reference
 
-| Field                     | Type            | Default | Description                                                                       |
-| ------------------------- | --------------- | ------- | --------------------------------------------------------------------------------- |
-| `ProxyURL`                | `string`        | `""`    | SOCKS5 proxy URL (e.g. `socks5://user:pass@host:port` or `socks5h://host:port`). |
-| `Bypass`                  | `string`        | `""`    | Comma-separated hosts to bypass the proxy (e.g. `localhost,127.0.0.1`).           |
-| `Timeout`                 | `time.Duration` | `0`     | Client-level request timeout. Zero means no timeout.                              |
-| `MaxIdleConns`            | `int`           | `0`     | Maximum idle (keep-alive) connections. Zero means no limit.                       |
-| `MaxIdleConnsPerHost`     | `int`           | `0`     | Maximum idle connections per host. Zero means Go default (2).                     |
-| `IdleConnTimeout`         | `time.Duration` | `0`     | Maximum time a connection stays idle. Zero means no timeout.                      |
-| `TLS.RootCAFile`          | `string`        | `""`    | Path to a PEM-encoded root CA file. Appended to the system pool unless replaced.  |
-| `TLS.RootCAPEM`           | `string`        | `""`    | Inline PEM-encoded root CA data. Merged with `TLS.RootCAFile` when both are set.  |
-| `TLS.RootCAReplaceSystem` | `bool`          | `false` | When true, replace the system pool; only the configured root CAs are trusted.     |
+| Field                     | Type            | Default | Description                                                                                                       |
+| ------------------------- | --------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| `ProxyURL`                | `string`        | `""`    | SOCKS5 proxy URL (e.g. `socks5://user:pass@host:port` or `socks5h://host:port`).                                  |
+| `Bypass`                  | `string`        | `""`    | Comma-separated hosts to bypass the proxy (e.g. `localhost,127.0.0.1`).                                           |
+| `Timeout`                 | `time.Duration` | `0`     | Client-level request timeout. Zero means no timeout.                                                              |
+| `MaxIdleConns`            | `int`           | `0`     | Maximum idle (keep-alive) connections. Zero means no limit.                                                       |
+| `MaxIdleConnsPerHost`     | `int`           | `0`     | Maximum idle connections per host. Zero means Go default (2).                                                     |
+| `IdleConnTimeout`         | `time.Duration` | `0`     | Maximum time a connection stays idle. Zero means no timeout.                                                      |
+| `MaxResponseBody`         | `int64`         | `0`     | Maximum response body size in bytes. Zero means no limit. Reads past the cap fail with `ErrResponseBodyTooLarge`. |
+| `TLS.RootCAFile`          | `string`        | `""`    | Path to a PEM-encoded root CA file. Appended to the system pool unless replaced.                                  |
+| `TLS.RootCAPEM`           | `string`        | `""`    | Inline PEM-encoded root CA data. Merged with `TLS.RootCAFile` when both are set.                                  |
+| `TLS.RootCAReplaceSystem` | `bool`          | `false` | When true, replace the system pool; only the configured root CAs are trusted.                                     |
 
 When `ProxyURL` is empty, clients inherit the base transport's proxy behavior (by default `http.DefaultTransport` uses `http.ProxyFromEnvironment`, i.e. the host's proxy environment variables). Configure a `socks5://` or `socks5h://` URL to switch to a SOCKS5 dialer (which disables any inherited HTTP proxy); plain HTTP CONNECT proxies (`http://proxy:8080`) are not supported.
 
@@ -169,16 +170,17 @@ func Handler(f httpfx.Factory) error {
 
 #### Available Options
 
-| Option                       | Description                            |
-| ---------------------------- | -------------------------------------- |
-| `WithProxyURL(url, bypass)`  | Override SOCKS5 proxy URL and bypass list |
-| `WithTimeout(d)`             | Override client timeout                |
-| `WithMaxIdleConns(n)`        | Override max idle connections          |
-| `WithMaxIdleConnsPerHost(n)` | Override max idle connections per host |
-| `WithIdleConnTimeout(d)`     | Override idle connection timeout       |
-| `WithRootCAFile(path)`       | Override root CA certificate file path |
-| `WithRootCAPEM(pem)`         | Override inline PEM root CA data       |
-| `WithRootCAReplaceSystem(v)` | Override system-pool replacement flag  |
+| Option                       | Description                                           |
+| ---------------------------- | ----------------------------------------------------- |
+| `WithProxyURL(url, bypass)`  | Override SOCKS5 proxy URL and bypass list             |
+| `WithTimeout(d)`             | Override client timeout                               |
+| `WithMaxIdleConns(n)`        | Override max idle connections                         |
+| `WithMaxIdleConnsPerHost(n)` | Override max idle connections per host                |
+| `WithIdleConnTimeout(d)`     | Override idle connection timeout                      |
+| `WithMaxResponseBody(n)`     | Override max response body size (bytes; 0 = no limit) |
+| `WithRootCAFile(path)`       | Override root CA certificate file path                |
+| `WithRootCAPEM(pem)`         | Override inline PEM root CA data                      |
+| `WithRootCAReplaceSystem(v)` | Override system-pool replacement flag                 |
 
 ### Proxy Examples
 
