@@ -12,6 +12,7 @@ type clientOptions struct {
 	maxIdleConns        *int
 	maxIdleConnsPerHost *int
 	idleConnTimeout     *time.Duration
+	maxResponseBody     *int64
 	rootCAFile          *string
 	rootCAPEM           *string
 	rootCAReplaceSystem *bool
@@ -42,6 +43,10 @@ func (o *clientOptions) apply(base Config) Config {
 
 	if o.idleConnTimeout != nil {
 		cfg.IdleConnTimeout = *o.idleConnTimeout
+	}
+
+	if o.maxResponseBody != nil {
+		cfg.MaxResponseBody = *o.maxResponseBody
 	}
 
 	if o.rootCAFile != nil {
@@ -82,6 +87,12 @@ func WithMaxIdleConnsPerHost(n int) Option {
 // WithIdleConnTimeout overrides the idle connection timeout for this client.
 func WithIdleConnTimeout(t time.Duration) Option {
 	return func(o *clientOptions) { o.idleConnTimeout = &t }
+}
+
+// WithMaxResponseBody overrides the maximum response body size for this
+// client. Zero means no limit.
+func WithMaxResponseBody(limit int64) Option {
+	return func(o *clientOptions) { o.maxResponseBody = &limit }
 }
 
 // WithRootCAFile overrides the root CA certificate file path for this client.

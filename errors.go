@@ -1,6 +1,10 @@
 package httpfx
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/go-core-fx/httpfx/transport"
+)
 
 var (
 	// ErrInvalidConfig is returned when the HTTP client configuration is invalid.
@@ -18,4 +22,8 @@ var (
 
 	// ErrEmptyCertPEM is returned when PEM data contains no valid certificates.
 	ErrEmptyCertPEM = errors.New("no valid certificates found in PEM data")
+
+	// ErrResponseBodyTooLarge is returned when a response body exceeds the
+	// configured [Config.MaxResponseBody] limit.
+	ErrResponseBodyTooLarge = transport.ErrBodyTooLarge
 )
