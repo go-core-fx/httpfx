@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/go-core-fx/httpfx/transport"
 	"golang.org/x/net/proxy"
 )
 
@@ -16,19 +17,19 @@ func newClient(config Config) (*http.Client, error) {
 	if !ok {
 		base = &http.Transport{}
 	}
-	transport := base.Clone()
+	httpTransport := base.Clone()
 
 	if config.MaxIdleConns != 0 {
-		transport.MaxIdleConns = config.MaxIdleConns
+		httpTransport.MaxIdleConns = config.MaxIdleConns
 	}
 	if config.MaxIdleConnsPerHost != 0 {
-		transport.MaxIdleConnsPerHost = config.MaxIdleConnsPerHost
+		httpTransport.MaxIdleConnsPerHost = config.MaxIdleConnsPerHost
 	}
 	if config.IdleConnTimeout != 0 {
-		transport.IdleConnTimeout = config.IdleConnTimeout
+		httpTransport.IdleConnTimeout = config.IdleConnTimeout
 	}
 
-	if err := applyProxy(transport, config); err != nil {
+	if err := applyProxy(httpTransport, config); err != nil {
 		return nil, err
 	}
 
@@ -36,10 +37,13 @@ func newClient(config Config) (*http.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	transport.TLSClientConfig = tlsCfg
+	httpTransport.TLSClientConfig = tlsCfg
 
 	client := *http.DefaultClient
-	client.Transport = transport
+	client.Transport = httpTransport
+	if config.MaxResponseBody > 0 {
+		client.Transport = transport.Limit(client.Transport, config.MaxResponseBody)
+	}
 	if config.Timeout != 0 {
 		client.Timeout = config.Timeout
 	}
@@ -47,7 +51,7 @@ func newClient(config Config) (*http.Client, error) {
 	return &client, nil
 }
 
-func applyProxy(transport *http.Transport, config Config) error {
+func applyProxy(httpTransport *http.Transport, config Config) error {
 	if config.ProxyURL == "" {
 		return nil
 	}
@@ -71,13 +75,13 @@ func applyProxy(transport *http.Transport, config Config) error {
 	}
 
 	dialer = applyBypass(dialer, config.Bypass)
-	setTransportDialer(transport, dialer)
+	setTransportDialer(httpTransport, dialer)
 
-	// Clear any proxy function inherited from the cloned base transport
+	// Clear any proxy function inherited from the cloned base httpTransport
 	// (e.g. http.ProxyFromEnvironment). With SOCKS5 handled at the dialer
-	// layer, leaving transport.Proxy set would tunnel requests through the
-	// inherited HTTP proxy instead of the configured SOCKS5 dialer.
-	transport.Proxy = nil
+	// layer, leaving httpTransport.Proxy set would tunnel requests through
+	// the inherited HTTP proxy instead of the configured SOCKS5 dialer.
+	httpTransport.Proxy = nil
 
 	return nil
 }
@@ -94,13 +98,13 @@ func applyBypass(dialer proxy.Dialer, bypass string) proxy.Dialer {
 	return perHost
 }
 
-func setTransportDialer(transport *http.Transport, dialer proxy.Dialer) {
+func setTransportDialer(httpTransport *http.Transport, dialer proxy.Dialer) {
 	if cd, ok := dialer.(proxy.ContextDialer); ok {
-		transport.DialContext = cd.DialContext
+		httpTransport.DialContext = cd.DialContext
 		return
 	}
 
-	transport.DialContext = func(
+	httpTransport.DialContext = func(
 		_ context.Context,
 		network,
 		addr string,
