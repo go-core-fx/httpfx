@@ -28,6 +28,9 @@ type Config struct {
 	// Zero means inherit [http.DefaultTransport]'s value.
 	IdleConnTimeout time.Duration
 
+	// MaxResponseBody caps response body reads; zero means no limit.
+	MaxResponseBody int64
+
 	// TLS configures root CA trust for TLS connections; see [TLSConfig].
 	// The zero value keeps the default behavior (system certificate pool only).
 	TLS TLSConfig
