@@ -111,6 +111,7 @@ The module provides both a default `*http.Client` and a `Factory` for creating a
 | ------------------------- | --------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
 | `ProxyURL`                | `string`        | `""`    | SOCKS5 proxy URL (e.g. `socks5://user:pass@host:port` or `socks5h://host:port`).                                  |
 | `Bypass`                  | `string`        | `""`    | Comma-separated hosts to bypass the proxy (e.g. `localhost,127.0.0.1`).                                           |
+| `DialTimeout`             | `time.Duration` | `0`     | Proxied dial bound (TCP connect + SOCKS5 exchange). Zero inherits `http.DefaultTransport`'s 30s dial timeout. Ignored when `ProxyURL` is empty. Negative values are rejected. |
 | `Timeout`                 | `time.Duration` | `0`     | Client-level request timeout. Zero means no timeout.                                                              |
 | `MaxIdleConns`            | `int`           | `0`     | Maximum idle (keep-alive) connections. Zero means no limit.                                                       |
 | `MaxIdleConnsPerHost`     | `int`           | `0`     | Maximum idle connections per host. Zero means Go default (2).                                                     |
@@ -173,6 +174,7 @@ func Handler(f httpfx.Factory) error {
 | Option                       | Description                                           |
 | ---------------------------- | ----------------------------------------------------- |
 | `WithProxyURL(url, bypass)`  | Override SOCKS5 proxy URL and bypass list             |
+| `WithDialTimeout(d)`         | Override proxied dial timeout                         |
 | `WithTimeout(d)`             | Override client timeout                               |
 | `WithMaxIdleConns(n)`        | Override max idle connections                         |
 | `WithMaxIdleConnsPerHost(n)` | Override max idle connections per host                |

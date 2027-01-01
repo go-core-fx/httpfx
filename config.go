@@ -13,6 +13,12 @@ type Config struct {
 	// (e.g., "localhost,127.0.0.1").
 	Bypass string
 
+	// DialTimeout bounds one proxied dial: the TCP connect to the proxy and
+	// the SOCKS5 exchange. Zero inherits [http.DefaultTransport]'s 30s dial
+	// timeout. It is ignored when ProxyURL is empty (direct dials keep the
+	// inherited dialer). Negative values are rejected.
+	DialTimeout time.Duration
+
 	// Timeout is the HTTP client-level timeout. Zero means inherit
 	// [http.DefaultClient]'s timeout (none).
 	Timeout time.Duration

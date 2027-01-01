@@ -8,6 +8,7 @@ type Option func(*clientOptions)
 type clientOptions struct {
 	proxyURL            *string
 	bypass              *string
+	dialTimeout         *time.Duration
 	timeout             *time.Duration
 	maxIdleConns        *int
 	maxIdleConnsPerHost *int
@@ -27,6 +28,10 @@ func (o *clientOptions) apply(base Config) Config {
 
 	if o.bypass != nil {
 		cfg.Bypass = *o.bypass
+	}
+
+	if o.dialTimeout != nil {
+		cfg.DialTimeout = *o.dialTimeout
 	}
 
 	if o.timeout != nil {
@@ -67,6 +72,11 @@ func (o *clientOptions) apply(base Config) Config {
 // WithProxyURL overrides the SOCKS5 proxy URL for this client.
 func WithProxyURL(rawURL string, bypass string) Option {
 	return func(o *clientOptions) { o.proxyURL = &rawURL; o.bypass = &bypass }
+}
+
+// WithDialTimeout overrides the proxied-dial timeout for this client.
+func WithDialTimeout(d time.Duration) Option {
+	return func(o *clientOptions) { o.dialTimeout = &d }
 }
 
 // WithTimeout overrides the client-level timeout for this client.

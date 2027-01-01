@@ -973,6 +973,14 @@ func (p *socks5Proxy) sawTarget(target string) bool {
 	return slices.Contains(p.targets, target)
 }
 
+// tunnelCount reports how many connections the proxy has tunneled.
+func (p *socks5Proxy) tunnelCount() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	return len(p.targets)
+}
+
 func (p *socks5Proxy) handleConnect(conn net.Conn) {
 	defer func() { _ = conn.Close() }()
 
