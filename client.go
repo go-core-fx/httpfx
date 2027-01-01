@@ -56,13 +56,15 @@ func applyProxy(httpTransport *http.Transport, config Config) error {
 		return nil
 	}
 
-	if !strings.HasPrefix(config.ProxyURL, "socks5://") && !strings.HasPrefix(config.ProxyURL, "socks5h://") {
-		return fmt.Errorf("%w: %q", ErrInvalidProxyURL, config.ProxyURL)
-	}
-
 	u, err := url.Parse(config.ProxyURL)
 	if err != nil {
 		return fmt.Errorf("%w", ErrInvalidProxyURL)
+	}
+
+	// url.Parse lowercases the scheme, so this accepts any case of
+	// socks5:// and socks5h://; proxy.FromURL only takes lowercase schemes.
+	if u.Scheme != "socks5" && u.Scheme != "socks5h" {
+		return fmt.Errorf("%w: %q", ErrInvalidProxyURL, redactedProxyURL(u))
 	}
 
 	if u.Hostname() == "" {
@@ -84,6 +86,14 @@ func applyProxy(httpTransport *http.Transport, config Config) error {
 	httpTransport.Proxy = nil
 
 	return nil
+}
+
+// redactedProxyURL renders u without its userinfo, so a rejected proxy URL aborts
+// startup without leaking credentials (e.g. socks5h://user:password@host) to logs.
+func redactedProxyURL(u *url.URL) string {
+	redacted := *u
+	redacted.User = nil
+	return redacted.String()
 }
 
 func applyBypass(dialer proxy.Dialer, bypass string) proxy.Dialer {

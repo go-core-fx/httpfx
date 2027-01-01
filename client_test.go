@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -87,11 +88,29 @@ func TestClientInvalidProxyURL(t *testing.T) {
 	tests := []struct {
 		name     string
 		proxyURL string
+		// wantAbsent lists substrings that must not appear in the error,
+		// e.g. userinfo credentials from the rejected URL.
+		wantAbsent []string
 	}{
 		{name: "missing_scheme", proxyURL: "://missing-scheme"},
-		{name: "invalid_percent_escape", proxyURL: "socks5://%zz@127.0.0.1:1080"},
+		{name: "invalid_percent_escape", proxyURL: "socks5://%zz@127.0.0.1:1080", wantAbsent: []string{"%zz"}},
 		{name: "empty_hostname", proxyURL: "socks5://:1080"},
 		{name: "colon_port_without_scheme", proxyURL: "127.0.0.1:1080"},
+		{
+			name:       "unsupported_scheme_with_userinfo",
+			proxyURL:   "http://proxyuser:proxypassword@127.0.0.1:8080",
+			wantAbsent: []string{"proxyuser", "proxypassword"},
+		},
+		{
+			name:       "uppercase_unsupported_scheme_with_userinfo",
+			proxyURL:   "HTTP://proxyuser:proxypassword@127.0.0.1:8080",
+			wantAbsent: []string{"proxyuser", "proxypassword"},
+		},
+		{
+			name:       "empty_hostname_with_userinfo",
+			proxyURL:   "socks5://user:secret@:1080",
+			wantAbsent: []string{"user", "secret"},
+		},
 	}
 
 	for _, tt := range tests {
@@ -108,6 +127,11 @@ func TestClientInvalidProxyURL(t *testing.T) {
 			}
 			if !errors.Is(err, httpfx.ErrInvalidProxyURL) {
 				t.Errorf("error = %v, want wrapped httpfx.ErrInvalidProxyURL", err)
+			}
+			for _, leaked := range tt.wantAbsent {
+				if strings.Contains(err.Error(), leaked) {
+					t.Errorf("error = %q, must not contain %q (proxy URL userinfo must not leak)", err.Error(), leaked)
+				}
 			}
 		})
 	}
@@ -274,6 +298,21 @@ func TestClientSOCKS5Proxy(t *testing.T) { //nolint:paralleltest // subtests cle
 			config:     httpfx.Config{ProxyURL: "http://127.0.0.1:8080"},
 			wantErr:    httpfx.ErrInvalidProxyURL,
 			wantDialer: false,
+		},
+		{
+			name:       "uppercase_socks5_sets_dial_context",
+			config:     httpfx.Config{ProxyURL: "SOCKS5://127.0.0.1:1080"},
+			wantDialer: true,
+		},
+		{
+			name:       "uppercase_socks5h_with_userinfo_sets_dial_context",
+			config:     httpfx.Config{ProxyURL: "SOCKS5H://user:secret@127.0.0.1:1080"},
+			wantDialer: true,
+		},
+		{
+			name:       "mixed_case_socks5_sets_dial_context",
+			config:     httpfx.Config{ProxyURL: "Socks5://127.0.0.1:1080"},
+			wantDialer: true,
 		},
 	}
 
