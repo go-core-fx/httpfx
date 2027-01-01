@@ -7,8 +7,11 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -118,6 +121,93 @@ func TestClientTimeoutBoundsRequestThroughHoldingProxy(t *testing.T) { //nolint:
 	}
 	if elapsed > testTimeout*2 {
 		t.Errorf("Get() returned after %v, want bounded by about %v", elapsed, testTimeout)
+	}
+}
+
+// TestDialTimeoutBoundsDialNoClientTimeout proves the dial-level bound: with
+// no client Timeout at all, a proxy that accepts the TCP connection and never
+// speaks cannot stall the dial past DialTimeout. client.Timeout is
+// deliberately unset - without it nothing but the dial deadline keeps the
+// handshake from hanging forever.
+func TestDialTimeoutBoundsDialNoClientTimeout(t *testing.T) { //nolint:paralleltest // clearProxyEnv uses t.Setenv
+	clearProxyEnv(t)
+
+	listener := startSilentTCPListener(t)
+
+	client, err := httpfx.NewClientForTest(httpfx.Config{
+		ProxyURL:    "socks5://" + listener.addr(),
+		DialTimeout: testTimeout,
+	})
+	if err != nil {
+		t.Fatalf("NewClientForTest() error = %v, want nil", err)
+	}
+
+	start := time.Now()
+	watchdog := startWatchdog(t, watchdogTimeout, listener.closeAll)
+	_, err = client.Get(requestURL)
+	elapsed := time.Since(start)
+
+	select {
+	case <-watchdog:
+		t.Fatal("watchdog force-closed the proxy connections while Get hung; DialTimeout did not bound the dial")
+	default:
+	}
+
+	if err == nil {
+		t.Fatal("Get() error = nil, want a dial timeout against a silent proxy")
+	}
+	if !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Errorf("Get() error = %v, want a deadline error", err)
+	}
+	if elapsed < testTimeout/2 {
+		t.Errorf("Get() returned after %v, want at least the dial timeout %v", elapsed, testTimeout)
+	}
+	if elapsed > testTimeout*2 {
+		t.Errorf("Get() returned after %v, want bounded by about %v", elapsed, testTimeout)
+	}
+}
+
+// TestDialTimeoutDoesNotPoisonPooledTunnel proves the dial bound leaves pooled
+// connections usable: the SOCKS5 layer clears the connection deadline it
+// applied during the handshake, so a second request can reuse the tunnel long
+// after the dial deadline has passed. POST is used deliberately - the
+// transport does not silently replay it on a fresh connection, which would
+// mask a leaked deadline - and the proxy's tunnel count proves the reuse.
+func TestDialTimeoutDoesNotPoisonPooledTunnel(t *testing.T) { //nolint:paralleltest // clearProxyEnv uses t.Setenv
+	clearProxyEnv(t)
+
+	proxyServer := startSOCKS5Proxy(t)
+
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(target.Close)
+
+	client, err := httpfx.NewClientForTest(httpfx.Config{
+		ProxyURL:    "socks5://" + proxyServer.addr(),
+		DialTimeout: testTimeout,
+	})
+	if err != nil {
+		t.Fatalf("NewClientForTest() error = %v, want nil", err)
+	}
+
+	first, err := client.Post(target.URL+"/first", "text/plain", strings.NewReader("x"))
+	if err != nil {
+		t.Fatalf("first Post() error = %v, want nil", err)
+	}
+	_ = first.Body.Close()
+
+	// Let the dial deadline pass before reusing the tunnel.
+	time.Sleep(testTimeout * 2)
+
+	second, err := client.Post(target.URL+"/second", "text/plain", strings.NewReader("x"))
+	if err != nil {
+		t.Fatalf("second Post() error = %v, want nil: a leaked connection deadline poisons the pooled tunnel", err)
+	}
+	_ = second.Body.Close()
+
+	if got := proxyServer.tunnelCount(); got != 1 {
+		t.Errorf("proxy tunneled %d connections, want 1 (second request must reuse the pooled tunnel)", got)
 	}
 }
 

@@ -199,3 +199,15 @@ func TestWithProxyURLSetsURLAndBypass(t *testing.T) {
 		t.Errorf("Bypass = %q, want %q", got.Bypass, "localhost,127.0.0.1")
 	}
 }
+
+func TestWithDialTimeoutSetsOption(t *testing.T) {
+	t.Parallel()
+
+	got := httpfx.ApplyOptionsForTest(httpfx.Config{},
+		httpfx.WithDialTimeout(5*time.Second),
+	)
+
+	if got.DialTimeout != 5*time.Second {
+		t.Errorf("DialTimeout = %v, want %v", got.DialTimeout, 5*time.Second)
+	}
+}

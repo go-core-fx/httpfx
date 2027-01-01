@@ -7,12 +7,22 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/go-core-fx/httpfx/transport"
 	"golang.org/x/net/proxy"
 )
 
+// defaultDialTimeout mirrors the dial timeout of [http.DefaultTransport]'s
+// [net.Dialer], which the SOCKS5 dialer replaces: a proxied dial is bounded by
+// default just like a direct one.
+const defaultDialTimeout = 30 * time.Second
+
 func newClient(config Config) (*http.Client, error) {
+	if config.DialTimeout < 0 {
+		return nil, fmt.Errorf("%w: DialTimeout must not be negative", ErrInvalidConfig)
+	}
+
 	base, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
 		base = &http.Transport{}
@@ -77,7 +87,12 @@ func applyProxy(httpTransport *http.Transport, config Config) error {
 	}
 
 	dialer = applyBypass(dialer, config.Bypass)
-	setTransportDialer(httpTransport, dialer)
+
+	timeout := config.DialTimeout
+	if timeout == 0 {
+		timeout = defaultDialTimeout
+	}
+	setTransportDialer(httpTransport, dialer, timeout)
 
 	// Clear any proxy function inherited from the cloned base httpTransport
 	// (e.g. http.ProxyFromEnvironment). With SOCKS5 handled at the dialer
@@ -108,9 +123,26 @@ func applyBypass(dialer proxy.Dialer, bypass string) proxy.Dialer {
 	return perHost
 }
 
-func setTransportDialer(httpTransport *http.Transport, dialer proxy.Dialer) {
+// setTransportDialer installs dialer as the transport's dial path, bounded by
+// timeout. The ContextDialer path - taken by the SOCKS5 dialer - derives each
+// dial's deadline from the request context and timeout, whichever is sooner:
+// the SOCKS5 layer applies that deadline to the connection for the connect and
+// handshake and clears it afterward, so a proxy that accepts the connection
+// and stays silent cannot stall the dial while pooled connections stay usable.
+//
+// A plain proxy.Dialer without DialContext has no cancellation point, so its
+// fallback path dials without a bound.
+func setTransportDialer(httpTransport *http.Transport, dialer proxy.Dialer, timeout time.Duration) {
 	if cd, ok := dialer.(proxy.ContextDialer); ok {
-		httpTransport.DialContext = cd.DialContext
+		httpTransport.DialContext = func(
+			ctx context.Context,
+			network,
+			addr string,
+		) (net.Conn, error) {
+			ctx, cancel := context.WithTimeout(ctx, timeout)
+			defer cancel()
+			return cd.DialContext(ctx, network, addr)
+		}
 		return
 	}
 

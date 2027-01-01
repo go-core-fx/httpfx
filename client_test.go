@@ -82,6 +82,19 @@ func TestClientDefaultConfig(t *testing.T) {
 	}
 }
 
+func TestClientRejectsNegativeDialTimeout(t *testing.T) {
+	t.Parallel()
+
+	client, err := httpfx.NewClientForTest(httpfx.Config{DialTimeout: -time.Second})
+
+	if client != nil {
+		t.Errorf("client = %v, want nil on error", client)
+	}
+	if !errors.Is(err, httpfx.ErrInvalidConfig) {
+		t.Errorf("error = %v, want %v", err, httpfx.ErrInvalidConfig)
+	}
+}
+
 func TestClientInvalidProxyURL(t *testing.T) {
 	t.Parallel()
 
