@@ -5,7 +5,8 @@ import "time"
 // Config holds the HTTP client configuration.
 type Config struct {
 	// ProxyURL is an explicit SOCKS5 proxy URL (e.g., "socks5://user:pass@host:port").
-	// Empty means inherit [http.DefaultTransport]'s value.
+	// The socks5/socks5h scheme is case-insensitive. Empty means inherit
+	// [http.DefaultTransport]'s value.
 	ProxyURL string
 
 	// Bypass is a comma-separated list of hosts that bypass the proxy
