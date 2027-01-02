@@ -53,6 +53,14 @@ func testClient(t *testing.T, tlsSrv *httptest.Server, cfg httpfx.Config, opts .
 	return &clone
 }
 
+type startKind int
+
+const (
+	startPlainRedirect startKind = iota
+	startTLS
+	startPlainDirect
+)
+
 func TestClientNoDowngradeRedirectsFromConfig(t *testing.T) {
 	t.Parallel()
 
@@ -60,38 +68,44 @@ func TestClientNoDowngradeRedirectsFromConfig(t *testing.T) {
 		name    string
 		cfg     httpfx.Config
 		opts    []httpfx.Option
-		viaTLS  bool
+		start   startKind
 		wantErr bool
 	}{
 		{
 			name:    "config_blocks_https_to_http",
 			cfg:     httpfx.Config{NoDowngradeRedirects: true},
-			viaTLS:  true,
+			start:   startTLS,
 			wantErr: true,
 		},
 		{
 			name:    "option_blocks_https_to_http",
 			opts:    []httpfx.Option{httpfx.WithNoDowngradeRedirects(true)},
-			viaTLS:  true,
+			start:   startTLS,
 			wantErr: true,
 		},
 		{
 			name:    "zero_config_follows_downgrade",
 			cfg:     httpfx.Config{},
-			viaTLS:  true,
+			start:   startTLS,
 			wantErr: false,
 		},
 		{
 			name:    "option_false_unblocks_config_true",
 			cfg:     httpfx.Config{NoDowngradeRedirects: true},
 			opts:    []httpfx.Option{httpfx.WithNoDowngradeRedirects(false)},
-			viaTLS:  true,
+			start:   startTLS,
 			wantErr: false,
 		},
 		{
 			name:    "http_to_http_unaffected",
 			cfg:     httpfx.Config{NoDowngradeRedirects: true},
-			viaTLS:  false,
+			start:   startPlainRedirect,
+			wantErr: false,
+		},
+		{
+			name:    "plain_direct_follows",
+			cfg:     httpfx.Config{NoDowngradeRedirects: true},
+			start:   startPlainDirect,
 			wantErr: false,
 		},
 	}
@@ -102,9 +116,19 @@ func TestClientNoDowngradeRedirectsFromConfig(t *testing.T) {
 
 			tlsSrv, plain, hits := redirectDowngradeFixture(t)
 
-			start := plain.URL
-			if tt.viaTLS {
+			redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, plain.URL+"/landing", http.StatusFound)
+			}))
+			t.Cleanup(redirector.Close)
+
+			var start string
+			switch tt.start {
+			case startTLS:
 				start = tlsSrv.URL
+			case startPlainRedirect:
+				start = redirector.URL
+			case startPlainDirect:
+				start = plain.URL
 			}
 
 			client := testClient(t, tlsSrv, tt.cfg, tt.opts...)
@@ -140,6 +164,105 @@ func TestClientNoDowngradeRedirectsFromConfig(t *testing.T) {
 				t.Errorf("body = %q, want %q", body, "plain-ok")
 			}
 		})
+	}
+}
+
+func TestClientNoDowngradeRedirectBlocksChainDowngrade(t *testing.T) {
+	t.Parallel()
+
+	hits := new(atomic.Int32)
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		_, _ = w.Write([]byte("plain-ok"))
+	}))
+	t.Cleanup(plain.Close)
+
+	tlsSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plain.URL+"/landing", http.StatusFound)
+	}))
+	t.Cleanup(tlsSrv.Close)
+
+	upgrade := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, tlsSrv.URL, http.StatusFound)
+	}))
+	t.Cleanup(upgrade.Close)
+
+	client := testClient(t, tlsSrv, httpfx.Config{NoDowngradeRedirects: true})
+
+	resp, err := client.Get(upgrade.URL)
+	if !errors.Is(err, httpfx.ErrRedirectDowngrade) {
+		t.Fatalf("Get() error = %v, want wrapped httpfx.ErrRedirectDowngrade", err)
+	}
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+	if hits.Load() != 0 {
+		t.Error("plaintext target was contacted despite the downgrade guard")
+	}
+}
+
+func TestClientNoDowngradeRedirectTooManyRedirects(t *testing.T) {
+	t.Parallel()
+
+	loop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/loop", http.StatusFound)
+	}))
+	t.Cleanup(loop.Close)
+
+	client, err := httpfx.NewClientForTest(httpfx.Config{NoDowngradeRedirects: true})
+	if err != nil {
+		t.Fatalf("NewClientForTest() error = %v, want nil", err)
+	}
+
+	resp, err := client.Get(loop.URL)
+	if !errors.Is(err, httpfx.ErrTooManyRedirects) {
+		t.Fatalf("Get() error = %v, want wrapped httpfx.ErrTooManyRedirects", err)
+	}
+	if errors.Is(err, httpfx.ErrInvalidConfig) {
+		t.Fatalf("Get() error = %v, must not wrap ErrInvalidConfig", err)
+	}
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+}
+
+func TestClientNoDowngradeRedirectPreservesExistingPolicy(t *testing.T) { //nolint:paralleltest // global policy
+	errPolicy := errors.New("policy rejected")
+
+	tlsSrv, plain, hits := redirectDowngradeFixture(t)
+
+	origCheckRedirect := http.DefaultClient.CheckRedirect
+	t.Cleanup(func() { http.DefaultClient.CheckRedirect = origCheckRedirect })
+
+	var gotVia int
+	http.DefaultClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		gotVia = len(via)
+		if strings.Contains(req.URL.Path, "/blocked") {
+			return errPolicy
+		}
+		return nil
+	}
+
+	client := testClient(t, tlsSrv, httpfx.Config{NoDowngradeRedirects: true})
+
+	if _, err := client.Get(tlsSrv.URL); !errors.Is(err, httpfx.ErrRedirectDowngrade) {
+		t.Fatalf("downgrade Get() error = %v, want wrapped httpfx.ErrRedirectDowngrade", err)
+	}
+	if hits.Load() != 0 {
+		t.Error("plaintext target was contacted despite the downgrade guard")
+	}
+	// Guard runs first, so the prior policy must not have been consulted.
+	if gotVia != 0 {
+		t.Errorf("prior policy consulted on downgrade, via len = %d, want 0", gotVia)
+	}
+
+	blocked := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plain.URL+"/blocked", http.StatusFound)
+	}))
+	t.Cleanup(blocked.Close)
+
+	if _, err := client.Get(blocked.URL); !errors.Is(err, errPolicy) {
+		t.Fatalf("blocked Get() error = %v, want prior policy error", err)
 	}
 }
 
