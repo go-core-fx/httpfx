@@ -117,6 +117,7 @@ The module provides both a default `*http.Client` and a `Factory` for creating a
 | `MaxIdleConnsPerHost`     | `int`           | `0`     | Maximum idle connections per host. Zero means Go default (2).                                                     |
 | `IdleConnTimeout`         | `time.Duration` | `0`     | Maximum time a connection stays idle. Zero means no timeout.                                                      |
 | `MaxResponseBody`         | `int64`         | `0`     | Maximum response body size in bytes. Zero means no limit. Reads past the cap fail with `ErrResponseBodyTooLarge`. |
+| `NoDowngradeRedirects`    | `bool`          | `false` | Reject redirects from HTTPS to a non-HTTPS URL (the standard library copies sensitive headers such as `Authorization` onto same-host redirects regardless of scheme). Failures wrap `ErrRedirectDowngrade`. |
 | `TLS.RootCAFile`          | `string`        | `""`    | Path to a PEM-encoded root CA file. Appended to the system pool unless replaced.                                  |
 | `TLS.RootCAPEM`           | `string`        | `""`    | Inline PEM-encoded root CA data. Merged with `TLS.RootCAFile` when both are set.                                  |
 | `TLS.RootCAReplaceSystem` | `bool`          | `false` | When true, replace the system pool; only the configured root CAs are trusted.                                     |
@@ -180,6 +181,7 @@ func Handler(f httpfx.Factory) error {
 | `WithMaxIdleConnsPerHost(n)` | Override max idle connections per host                |
 | `WithIdleConnTimeout(d)`     | Override idle connection timeout                      |
 | `WithMaxResponseBody(n)`     | Override max response body size (bytes; 0 = no limit) |
+| `WithNoDowngradeRedirects(v)`| Override HTTPS-to-plaintext redirect rejection          |
 | `WithRootCAFile(path)`       | Override root CA certificate file path                |
 | `WithRootCAPEM(pem)`         | Override inline PEM root CA data                      |
 | `WithRootCAReplaceSystem(v)` | Override system-pool replacement flag                 |

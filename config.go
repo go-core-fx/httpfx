@@ -38,6 +38,13 @@ type Config struct {
 	// MaxResponseBody caps response body reads; zero means no limit.
 	MaxResponseBody int64
 
+	// NoDowngradeRedirects rejects redirects from an HTTPS request to a
+	// non-HTTPS URL. The standard library copies sensitive request headers
+	// (e.g. Authorization) onto same-host redirects regardless of scheme,
+	// so an https-to-http redirect would otherwise leak credentials in
+	// plaintext. False keeps the standard behavior.
+	NoDowngradeRedirects bool
+
 	// TLS configures root CA trust for TLS connections; see [TLSConfig].
 	// The zero value keeps the default behavior (system certificate pool only).
 	TLS TLSConfig

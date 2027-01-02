@@ -26,4 +26,8 @@ var (
 	// ErrResponseBodyTooLarge is returned when a response body exceeds the
 	// configured [Config.MaxResponseBody] limit.
 	ErrResponseBodyTooLarge = transport.ErrBodyTooLarge
+
+	// ErrRedirectDowngrade is returned when a redirect targets a non-HTTPS
+	// URL while [Config.NoDowngradeRedirects] is enabled.
+	ErrRedirectDowngrade = errors.New("redirect to non-HTTPS URL")
 )
