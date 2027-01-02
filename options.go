@@ -14,6 +14,7 @@ type clientOptions struct {
 	maxIdleConnsPerHost *int
 	idleConnTimeout     *time.Duration
 	maxResponseBody     *int64
+	noDowngrade         *bool
 	rootCAFile          *string
 	rootCAPEM           *string
 	rootCAReplaceSystem *bool
@@ -52,6 +53,10 @@ func (o *clientOptions) apply(base Config) Config {
 
 	if o.maxResponseBody != nil {
 		cfg.MaxResponseBody = *o.maxResponseBody
+	}
+
+	if o.noDowngrade != nil {
+		cfg.NoDowngradeRedirects = *o.noDowngrade
 	}
 
 	if o.rootCAFile != nil {
@@ -103,6 +108,12 @@ func WithIdleConnTimeout(t time.Duration) Option {
 // client. Zero means no limit.
 func WithMaxResponseBody(limit int64) Option {
 	return func(o *clientOptions) { o.maxResponseBody = &limit }
+}
+
+// WithNoDowngradeRedirects overrides HTTPS-to-plaintext redirect rejection
+// for this client; see [Config.NoDowngradeRedirects].
+func WithNoDowngradeRedirects(enabled bool) Option {
+	return func(o *clientOptions) { o.noDowngrade = &enabled }
 }
 
 // WithRootCAFile overrides the root CA certificate file path for this client.

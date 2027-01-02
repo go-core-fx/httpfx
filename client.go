@@ -18,6 +18,10 @@ import (
 // default just like a direct one.
 const defaultDialTimeout = 30 * time.Second
 
+// maxRedirects mirrors the standard library's redirect cap, applied by
+// CheckRedirect only when no prior policy was copied from [http.DefaultClient].
+const maxRedirects = 10
+
 func newClient(config Config) (*http.Client, error) {
 	if config.DialTimeout < 0 {
 		return nil, fmt.Errorf("%w: DialTimeout must not be negative", ErrInvalidConfig)
@@ -54,11 +58,40 @@ func newClient(config Config) (*http.Client, error) {
 	if config.MaxResponseBody > 0 {
 		client.Transport = transport.Limit(client.Transport, config.MaxResponseBody)
 	}
+	if config.NoDowngradeRedirects {
+		prev := client.CheckRedirect
+		client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+			if isDowngrade(req, via) {
+				return fmt.Errorf("%w: %s", ErrRedirectDowngrade, req.URL.Redacted())
+			}
+			if prev != nil {
+				return prev(req, via)
+			}
+			if len(via) >= maxRedirects {
+				return fmt.Errorf("%w: stopped after %d redirects", ErrTooManyRedirects, maxRedirects)
+			}
+			return nil
+		}
+	}
 	if config.Timeout != 0 {
 		client.Timeout = config.Timeout
 	}
 
 	return &client, nil
+}
+
+// isDowngrade reports whether req downgrades the immediately preceding
+// request in via from HTTPS to a non-HTTPS URL. The standard library copies
+// sensitive headers (e.g. Authorization) onto same-host redirects regardless
+// of scheme, so this guard is the only thing standing between such a redirect
+// and plaintext credential leakage.
+func isDowngrade(req *http.Request, via []*http.Request) bool {
+	if len(via) == 0 {
+		return false
+	}
+
+	return !strings.EqualFold(req.URL.Scheme, "https") &&
+		strings.EqualFold(via[len(via)-1].URL.Scheme, "https")
 }
 
 func applyProxy(httpTransport *http.Transport, config Config) error {
